@@ -26,6 +26,54 @@
 @synthesize box;
 @synthesize window;
 @synthesize message;
+@synthesize messengerSelector;
+
+//currently selected messenger
+-(MessengerTarget)selectedMessenger
+{
+    if(nil == self.messengerSelector || -1 == self.messengerSelector.indexOfSelectedItem)
+    {
+        return MessengerTargetSignal;
+    }
+    
+    return (MessengerTarget)self.messengerSelector.indexOfSelectedItem;
+}
+
+//add supported messenger selector
+-(void)setupMessengerSelector
+{
+    //label
+    NSTextField* selectorLabel = nil;
+    
+    //popup
+    NSPopUpButton* popup = nil;
+    
+    //build label
+    selectorLabel = [[NSTextField alloc] initWithFrame:NSMakeRect(218, 133, 138, 17)];
+    selectorLabel.editable = NO;
+    selectorLabel.selectable = NO;
+    selectorLabel.bordered = NO;
+    selectorLabel.bezeled = NO;
+    selectorLabel.drawsBackground = NO;
+    selectorLabel.alignment = NSTextAlignmentRight;
+    selectorLabel.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
+    selectorLabel.stringValue = @"Target messenger:";
+    selectorLabel.textColor = NSColor.labelColor;
+    selectorLabel.autoresizingMask = NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin;
+    
+    //build popup
+    popup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(363, 127, 130, 26) pullsDown:NO];
+    popup.font = [NSFont fontWithName:@"Menlo-Regular" size:13];
+    [popup addItemWithTitle:[Database displayNameForMessenger:MessengerTargetSignal]];
+    [popup addItemWithTitle:[Database displayNameForMessenger:MessengerTargetTelegram]];
+    [popup selectItemAtIndex:MessengerTargetSignal];
+    popup.autoresizingMask = NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin;
+    
+    //save and add
+    self.messengerSelector = popup;
+    [self.window.contentView addSubview:selectorLabel];
+    [self.window.contentView addSubview:popup];
+}
 
 //init UI
 -(void)awakeFromNib
@@ -61,6 +109,9 @@
     
     //set box corners corners
     self.box.layer.cornerRadius = 10.0;
+    
+    //add messenger selector
+    [self setupMessengerSelector];
 
     return;
 }
@@ -165,8 +216,14 @@ BOOL hasFDA(void) {
     //flag
     BOOL all = NO;
     
+    //selected messenger
+    MessengerTarget messenger = MessengerTargetSignal;
+    
     //unset msg
     self.status.stringValue = @"";
+    
+    //get selected messenger
+    messenger = self.selectedMessenger;
     
     //show msgs button
     if(sender == self.viewMsgs)
@@ -176,6 +233,7 @@ BOOL hasFDA(void) {
         
         //set 'all' flag
         self.msgsWindowController.all = (BOOL)self.viewAll.state;
+        self.msgsWindowController.messenger = messenger;
         
         //show message sheet
         [self.window beginSheet:self.msgsWindowController.window completionHandler:^(NSModalResponse returnCode) {
@@ -213,7 +271,14 @@ BOOL hasFDA(void) {
         [self.spinner startAnimation:nil];
         
         //set label
-        self.status.stringValue = @"Removing messages...";
+        if(YES == self.removeAll.state)
+        {
+            self.status.stringValue = @"Removing messages...";
+        }
+        else
+        {
+            self.status.stringValue = [NSString stringWithFormat:@"Removing %@ messages...", [Database displayNameForMessenger:messenger]];
+        }
         
         //get button state (while on main thread)
         all = self.removeAll.state;
@@ -226,7 +291,7 @@ BOOL hasFDA(void) {
             [NSThread sleepForTimeInterval:1.0];
             
             //remove
-            [self removeMessages:all];
+            [self removeMessages:all messenger:messenger];
             
         });
     }
@@ -298,8 +363,8 @@ bail:
     return response;
 }
 
-//open dbg and remove all signal msgs
--(void)removeMessages:(BOOL)all
+//open db and remove selected notifications
+-(void)removeMessages:(BOOL)all messenger:(MessengerTarget)messenger
 {
     //database
     Database* database = nil;
@@ -324,7 +389,7 @@ bail:
     }
 
     //remove msgs
-    removedMessages = [database removeMessages:all];
+    removedMessages = [database removeMessages:all messenger:messenger];
     
 bail:
     
@@ -351,16 +416,16 @@ bail:
        if(nil == errMsg)
        {
            //all?
-           if(YES == self.removeAll.state)
+           if(YES == all)
            {
                //set
                self.status.stringValue = [NSString stringWithFormat:@"Removed %lu notifications.", removedMessages];
            }
-           //just 'Signal'
+           //just selected messenger
            else
            {
                //results
-               self.status.stringValue = [NSString stringWithFormat:@"Removed %lu Signal notifications.", removedMessages];
+               self.status.stringValue = [NSString stringWithFormat:@"Removed %lu %@ notifications.", removedMessages, [Database displayNameForMessenger:messenger]];
            }
        }
         

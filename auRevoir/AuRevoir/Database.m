@@ -15,6 +15,167 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
 
 @synthesize database;
 
++(NSString*)displayNameForMessenger:(MessengerTarget)messenger
+{
+    NSString* displayName = @"Signal";
+    
+    switch(messenger)
+    {
+        case MessengerTargetTelegram:
+            displayName = @"Telegram";
+            break;
+            
+        case MessengerTargetSignal:
+        default:
+            break;
+    }
+    
+    return displayName;
+}
+
++(NSArray<NSString*>*)bundleIdentifiersForMessenger:(MessengerTarget)messenger
+{
+    NSArray<NSString*>* identifiers = nil;
+    
+    switch(messenger)
+    {
+        case MessengerTargetTelegram:
+            identifiers = @[@"ru.keepcoder.Telegram"];
+            break;
+            
+        case MessengerTargetSignal:
+        default:
+            identifiers = @[@"org.whispersystems.signal-desktop"];
+            break;
+    }
+    
+    return identifiers;
+}
+
+//check recursively if plist contains an identifier string
+-(BOOL)object:(id)object containsIdentifier:(NSString*)identifier
+{
+    //string?
+    if(YES == [object isKindOfClass:[NSString class]])
+    {
+        return [(NSString*)object isEqualToString:identifier];
+    }
+    
+    //dictionary
+    if(YES == [object isKindOfClass:[NSDictionary class]])
+    {
+        for(id value in [(NSDictionary*)object allValues])
+        {
+            if(YES == [self object:value containsIdentifier:identifier])
+            {
+                return YES;
+            }
+        }
+    }
+    //array
+    else if(YES == [object isKindOfClass:[NSArray class]])
+    {
+        for(id value in (NSArray*)object)
+        {
+            if(YES == [self object:value containsIdentifier:identifier])
+            {
+                return YES;
+            }
+        }
+    }
+    
+    return NO;
+}
+
+//check if parsed plist matches selected messenger
+-(BOOL)message:(NSDictionary*)message matchesMessenger:(MessengerTarget)messenger
+{
+    //identifiers
+    NSArray<NSString*>* identifiers = nil;
+    
+    //get supported identifiers
+    identifiers = [Database bundleIdentifiersForMessenger:messenger];
+    
+    //scan for exact identifier matches anywhere in the plist
+    for(NSString* identifier in identifiers)
+    {
+        if(YES == [self object:message containsIdentifier:identifier])
+        {
+            return YES;
+        }
+    }
+    
+    return NO;
+}
+
+//parse a record and check if it belongs to the selected messenger
+-(BOOL)recordData:(NSData*)recordData matchesMessenger:(MessengerTarget)messenger parsedMessage:(NSMutableDictionary**)parsedMessage
+{
+    //parsed message
+    NSMutableDictionary* message = nil;
+    
+    //plist
+    id plist = nil;
+    
+    //identifiers
+    NSArray<NSString*>* identifiers = nil;
+    
+    //default output
+    if(nil != parsedMessage)
+    {
+        *parsedMessage = nil;
+    }
+    
+    //parse plist
+    @try
+    {
+        plist = [NSPropertyListSerialization propertyListWithData:recordData options:NSPropertyListMutableContainers format:nil error:nil];
+    }
+    @catch(NSException *exception)
+    {
+        plist = nil;
+    }
+    
+    //save parsed dictionary
+    if(YES == [plist isKindOfClass:[NSMutableDictionary class]])
+    {
+        message = (NSMutableDictionary*)plist;
+    }
+    else if(YES == [plist isKindOfClass:[NSDictionary class]])
+    {
+        message = [(NSDictionary*)plist mutableCopy];
+    }
+    
+    //parsed and matched
+    if(nil != message && YES == [self message:message matchesMessenger:messenger])
+    {
+        if(nil != parsedMessage)
+        {
+            *parsedMessage = message;
+        }
+        
+        return YES;
+    }
+    
+    //fall back to raw blob search for identifier strings
+    identifiers = [Database bundleIdentifiersForMessenger:messenger];
+    for(NSString* identifier in identifiers)
+    {
+        NSData* identifierData = [identifier dataUsingEncoding:NSUTF8StringEncoding];
+        if(NSNotFound != [recordData rangeOfData:identifierData options:0 range:NSMakeRange(0, recordData.length)].location)
+        {
+            if(nil != parsedMessage)
+            {
+                *parsedMessage = message;
+            }
+            
+            return YES;
+        }
+    }
+    
+    return NO;
+}
+
 //open db
 -(BOOL)open
 {
@@ -77,94 +238,57 @@ bail:
     return;
 }
 
-//get app id of Signal
--(NSInteger)getSignalID
+//build SQL IN clause from numeric ids
+-(NSString*)clauseForNumericIDs:(NSArray<NSNumber*>*)numericIDs
 {
-    //id
-    NSInteger signalID = -1;
-
-    //statement
-    sqlite3_stmt * statement = NULL;
+    //clause
+    NSString* clause = nil;
     
-    //prep statement
-    if(SQLITE_OK != sqlite3_prepare_v2(database, "select * from app where identifier = 'org.whispersystems.signal-desktop'", -1, &statement, nil))
+    //formatted ids
+    NSMutableArray<NSString*>* formattedIDs = nil;
+    
+    //anything to format?
+    if(0 == numericIDs.count)
     {
         //bail
         goto bail;
     }
     
-    //extract 'Signal' app id
-    while(sqlite3_step(statement) == SQLITE_ROW)
+    //format ids for SQL
+    formattedIDs = [NSMutableArray array];
+    for(NSNumber* numericID in numericIDs)
     {
-        //extract
-        signalID = sqlite3_column_int(statement, 0);
-        
-        break;
+        [formattedIDs addObject:numericID.stringValue];
     }
+    
+    //build clause
+    clause = [NSString stringWithFormat:@"(%@)", [formattedIDs componentsJoinedByString:@", "]];
     
 bail:
     
-    //finalize statement
-    if(NULL != statement)
-    {
-        //finalize
-        sqlite3_finalize(statement);
-        
-        //unset
-        statement = NULL;
-    }
-
-    return signalID;
+    return clause;
 }
 
 //get all msgs
--(NSMutableArray*)getMessages:(BOOL)all
+-(NSMutableArray*)getMessages:(BOOL)all messenger:(MessengerTarget)messenger
 {
     //msg
     NSMutableArray* messages = nil;
-    
-    //id
-    NSInteger signalID = -1;
     
     //sql statement
     sqlite3_stmt* statement = NULL;
     
     //plist
-    NSDictionary* plist = nil;
+    NSMutableDictionary* plist = nil;
     
-    //all?
-    if(YES == all)
+    //record data
+    NSData* recordData = nil;
+    
+    //prep statement
+    if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT data FROM record", -1, &statement, nil))
     {
-        //dbg msg
-        NSLog(@"extracting all notifications");
-        
-        //prep statement
-        if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT data FROM record", -1, &statement, nil))
-        {
-            //bail
-            goto bail;
-        }
-    }
-    //just Signal
-    else
-    {
-        //get signal ID
-        signalID = [self getSignalID];
-        if(-1 == signalID)
-        {
-            //bail
-            goto bail;
-        }
-        
-        //dbg msg
-        NSLog(@"extracting all Signal notifications ('app_id' is %lu)", signalID);
-        
-        //prep statement
-        if(SQLITE_OK != sqlite3_prepare_v2(database, [[NSString stringWithFormat:@"SELECT data FROM record WHERE app_id == %lu", (long)signalID] UTF8String], -1, &statement, nil))
-        {
-            //bail
-            goto bail;
-        }
+        //bail
+        goto bail;
     }
 
     //alloc messages
@@ -174,23 +298,45 @@ bail:
     // just grab/covert binary data
     while(SQLITE_ROW == sqlite3_step(statement))
     {
-        //try
-        @try
-        {
-            //grab
-            plist = [NSPropertyListSerialization propertyListWithData:[NSData dataWithBytes:sqlite3_column_blob(statement, 0) length:sqlite3_column_bytes(statement, 0)] options:NSPropertyListMutableContainers format:nil error:nil];
-        }
-        //catch
-        @catch(NSException *exception)
-        {
-            //skip
-            continue;
-        }
+        //grab
+        recordData = [NSData dataWithBytes:sqlite3_column_blob(statement, 0) length:sqlite3_column_bytes(statement, 0)];
         
-        //skip error
-        if(nil == plist)
+        //all notifications?
+        if(YES == all)
         {
-            continue;
+            //try
+            @try
+            {
+                //parse
+                plist = [NSPropertyListSerialization propertyListWithData:recordData options:NSPropertyListMutableContainers format:nil error:nil];
+            }
+            //catch
+            @catch(NSException *exception)
+            {
+                //skip
+                continue;
+            }
+            
+            //skip error
+            if(nil == plist)
+            {
+                continue;
+            }
+        }
+        //selected messenger only
+        else
+        {
+            //match and parse
+            if(YES != [self recordData:recordData matchesMessenger:messenger parsedMessage:&plist])
+            {
+                continue;
+            }
+            
+            //if plist failed to parse, we still cannot display it
+            if(nil == plist)
+            {
+                continue;
+            }
         }
         
         //save
@@ -213,13 +359,28 @@ bail:
 }
 
 //remove notifcations (msgs)
--(NSUInteger)removeMessages:(BOOL)all
+-(NSUInteger)removeMessages:(BOOL)all messenger:(MessengerTarget)messenger
 {
     //rows removed
     NSUInteger removedMessages = 0;
     
-    //id
-    NSInteger signalID = -1;
+    //record id clause
+    NSString* recordIDClause = nil;
+    
+    //app id clause
+    NSString* appIDClause = nil;
+    
+    //statement
+    sqlite3_stmt* statement = NULL;
+    
+    //record ids
+    NSMutableArray<NSNumber*>* recordIDs = nil;
+    
+    //app ids
+    NSMutableSet<NSNumber*>* appIDs = nil;
+    
+    //blob
+    NSData* recordData = nil;
     
     //remove all notifications?
     if(YES == all)
@@ -251,46 +412,102 @@ bail:
             NSLog(@"removed all rows table '%@'", TABLES[i]);
         }
     }
-    //remove just Signal notifications?
+    //remove just selected messenger notifications?
     else
     {
-        //get signal ID
-        signalID = [self getSignalID];
-        if(-1 == signalID)
+        //alloc
+        recordIDs = [NSMutableArray array];
+        appIDs = [NSMutableSet set];
+        
+        //prep statement
+        if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT rec_id, app_id, data FROM record", -1, &statement, nil))
         {
             //bail
             goto bail;
         }
         
-        //dbg msg
-        NSLog(@"removing all Signal notifications ('app_id' is %lu)", signalID);
-        
-        //delete for each table
-        for(NSUInteger i=0; i < sizeof(TABLES)/sizeof(TABLES[0]); i++)
+        //find matching records
+        while(SQLITE_ROW == sqlite3_step(statement))
         {
-            //delete
-            if(SQLITE_OK != sqlite3_exec(database, [[NSString stringWithFormat:@"DELETE FROM %@ WHERE app_id == %lu", TABLES[i], (long)signalID] UTF8String], NULL, NULL, NULL))
+            //grab
+            recordData = [NSData dataWithBytes:sqlite3_column_blob(statement, 2) length:sqlite3_column_bytes(statement, 2)];
+            
+            //match?
+            if(YES != [self recordData:recordData matchesMessenger:messenger parsedMessage:nil])
             {
-                //err msg
-                NSLog(@"ERROR: failed to remove rows from %@", TABLES[i]);
-                
-                //skip
                 continue;
             }
             
-            //save for 'record'
-            if(YES == [TABLES[i] isEqualToString:@"record"])
+            //save ids
+            [recordIDs addObject:@(sqlite3_column_int(statement, 0))];
+            [appIDs addObject:@(sqlite3_column_int(statement, 1))];
+        }
+        
+        //done with select
+        sqlite3_finalize(statement);
+        statement = NULL;
+        
+        //anything to remove?
+        if(0 == recordIDs.count)
+        {
+            goto bail;
+        }
+        
+        //build clauses
+        recordIDClause = [self clauseForNumericIDs:recordIDs];
+        appIDClause = [self clauseForNumericIDs:appIDs.allObjects];
+        
+        //dbg msg
+        NSLog(@"removing %lu %@ notifications", (unsigned long)recordIDs.count, [Database displayNameForMessenger:messenger]);
+        
+        //remove matching records
+        if(SQLITE_OK != sqlite3_exec(database, [[NSString stringWithFormat:@"DELETE FROM record WHERE rec_id IN %@", recordIDClause] UTF8String], NULL, NULL, NULL))
+        {
+            NSLog(@"ERROR: failed to remove rows from record");
+            goto bail;
+        }
+        
+        //save removed count
+        removedMessages = sqlite3_changes(database);
+        
+        //remove matching app lists when app ids are known
+        if(nil != appIDClause)
+        {
+            for(NSUInteger i=0; i < sizeof(TABLES)/sizeof(TABLES[0]); i++)
             {
-                //get results
-                removedMessages = sqlite3_changes(database);
+                //skip record, already handled via rec_id
+                if(YES == [TABLES[i] isEqualToString:@"record"])
+                {
+                    continue;
+                }
+                
+                //delete
+                if(SQLITE_OK != sqlite3_exec(database, [[NSString stringWithFormat:@"DELETE FROM %@ WHERE app_id IN %@", TABLES[i], appIDClause] UTF8String], NULL, NULL, NULL))
+                {
+                    //err msg
+                    NSLog(@"ERROR: failed to remove rows from %@", TABLES[i]);
+                    
+                    //skip
+                    continue;
+                }
+                
+                //dbg msg
+                NSLog(@"removed matching rows table '%@'", TABLES[i]);
             }
-            
-            //dbg msg
-            NSLog(@"removed all rows table '%@'", TABLES[i]);
         }
     }
     
 bail:
+    
+    //finalize statement
+    if(NULL != statement)
+    {
+        //finalize
+        sqlite3_finalize(statement);
+        
+        //unset
+        statement = NULL;
+    }
     
     return removedMessages;
 }

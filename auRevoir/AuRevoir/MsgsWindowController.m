@@ -12,6 +12,13 @@
 @implementation MsgsWindowController
 
 @synthesize all;
+@synthesize messenger;
+
+//name of selected messenger
+-(NSString*)selectedMessengerName
+{
+    return [Database displayNameForMessenger:self.messenger];
+}
 
 
 //window load
@@ -38,7 +45,7 @@
     else
     {
         //set
-        self.footer.stringValue = @"Signal Notifications";
+        self.footer.stringValue = [NSString stringWithFormat:@"%@ Notifications", self.selectedMessengerName];
     }
     
     //in background
@@ -68,7 +75,7 @@
     if(YES == [database open])
     {
         //get msgs
-        messages = [database getMessages:all];
+        messages = [database getMessages:self.all messenger:self.messenger];
         
         //show messages
         dispatch_async(dispatch_get_main_queue(),
@@ -149,7 +156,7 @@ bail:
         else
         {
             //set msg
-            self.messages.string = @"no (Signal) notifications found 🤗";
+            self.messages.string = [NSString stringWithFormat:@"no (%@) notifications found 🤗", self.selectedMessengerName];
         }
         
         //bail
@@ -210,7 +217,7 @@ bail:
     else
     {
         //set
-        self.footer.stringValue = [NSString stringWithFormat:@"Signal Notifications (count: %lu)", (unsigned long)storedMessages.count];
+        self.footer.stringValue = [NSString stringWithFormat:@"%@ Notifications (count: %lu)", self.selectedMessengerName, (unsigned long)storedMessages.count];
     }
     
 bail:

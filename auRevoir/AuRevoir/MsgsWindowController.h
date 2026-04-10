@@ -7,10 +7,12 @@
 //
 
 #import <Cocoa/Cocoa.h>
+#import "Database.h"
 
 @interface MsgsWindowController : NSWindowController
 
 @property BOOL all;
+@property MessengerTarget messenger;
 @property (weak) IBOutlet NSTextField *label;
 @property (weak) IBOutlet NSTextField *footer;
 @property (weak) IBOutlet NSProgressIndicator *spinner;

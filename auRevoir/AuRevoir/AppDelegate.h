@@ -23,10 +23,10 @@
 @property (weak) IBOutlet NSTextField *message;
 @property (weak) IBOutlet NSButton *removeMsgs;
 @property (weak) IBOutlet NSProgressIndicator *spinner;
+@property (weak) NSPopUpButton *messengerSelector;
 
 //messages popup controller
 @property (strong) MsgsWindowController *msgsWindowController;
 
 
 @end
-
