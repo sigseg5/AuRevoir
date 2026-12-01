@@ -18,37 +18,37 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
 +(NSString*)displayNameForMessenger:(MessengerTarget)messenger
 {
     NSString* displayName = @"Signal";
-    
+
     switch(messenger)
     {
         case MessengerTargetTelegram:
             displayName = @"Telegram";
             break;
-            
+
         case MessengerTargetSignal:
         default:
             break;
     }
-    
+
     return displayName;
 }
 
 +(NSArray<NSString*>*)bundleIdentifiersForMessenger:(MessengerTarget)messenger
 {
     NSArray<NSString*>* identifiers = nil;
-    
+
     switch(messenger)
     {
         case MessengerTargetTelegram:
             identifiers = @[@"ru.keepcoder.Telegram", @"org.telegram.desktop"];
             break;
-            
+
         case MessengerTargetSignal:
         default:
             identifiers = @[@"org.whispersystems.signal-desktop"];
             break;
     }
-    
+
     return identifiers;
 }
 
@@ -60,7 +60,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
     {
         return [(NSString*)object isEqualToString:identifier];
     }
-    
+
     //dictionary
     if(YES == [object isKindOfClass:[NSDictionary class]])
     {
@@ -83,7 +83,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
             }
         }
     }
-    
+
     return NO;
 }
 
@@ -92,10 +92,10 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
 {
     //identifiers
     NSArray<NSString*>* identifiers = nil;
-    
+
     //get supported identifiers
     identifiers = [Database bundleIdentifiersForMessenger:messenger];
-    
+
     //scan for exact identifier matches anywhere in the plist
     for(NSString* identifier in identifiers)
     {
@@ -104,7 +104,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
             return YES;
         }
     }
-    
+
     return NO;
 }
 
@@ -113,19 +113,19 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
 {
     //parsed message
     NSMutableDictionary* message = nil;
-    
+
     //plist
     id plist = nil;
-    
+
     //identifiers
     NSArray<NSString*>* identifiers = nil;
-    
+
     //default output
     if(nil != parsedMessage)
     {
         *parsedMessage = nil;
     }
-    
+
     //parse plist
     @try
     {
@@ -135,7 +135,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
     {
         plist = nil;
     }
-    
+
     //save parsed dictionary
     if(YES == [plist isKindOfClass:[NSMutableDictionary class]])
     {
@@ -145,7 +145,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
     {
         message = [(NSDictionary*)plist mutableCopy];
     }
-    
+
     //parsed and matched
     if(nil != message && YES == [self message:message matchesMessenger:messenger])
     {
@@ -153,10 +153,10 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
         {
             *parsedMessage = message;
         }
-        
+
         return YES;
     }
-    
+
     //fall back to raw blob search for identifier strings
     identifiers = [Database bundleIdentifiersForMessenger:messenger];
     for(NSString* identifier in identifiers)
@@ -168,11 +168,11 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
             {
                 *parsedMessage = message;
             }
-            
+
             return YES;
         }
     }
-    
+
     return NO;
 }
 
@@ -181,7 +181,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
 {
     //flag
     BOOL opened = NO;
-    
+
     //path
     NSString* path = nil;
 
@@ -193,32 +193,32 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
     {
         path = [NSString stringWithFormat:@"%@/0/com.apple.notificationcenter/db2/db", [NSTemporaryDirectory() stringByDeletingLastPathComponent]];
     }
-    
+
     //dbg msg
     NSLog(@"opening %@", path);
-    
+
     //sanity check
     if(YES != [[NSFileManager defaultManager] fileExistsAtPath:path])
     {
         //err msg
         NSLog(@"ERROR: 'notification' database is missing...");
-        
+
         //bail
         goto bail;
     }
-    
+
     //open db
     if(sqlite3_open(path.UTF8String, &database) != SQLITE_OK)
     {
         //bail
         goto bail;
     }
-    
+
     //happy
     opened = YES;
-    
+
 bail:
-    
+
     return opened;
 }
 
@@ -230,11 +230,11 @@ bail:
     {
         //close
         sqlite3_close(self.database);
-        
+
         //unset
         self.database = nil;
     }
-    
+
     return;
 }
 
@@ -243,29 +243,29 @@ bail:
 {
     //clause
     NSString* clause = nil;
-    
+
     //formatted ids
     NSMutableArray<NSString*>* formattedIDs = nil;
-    
+
     //anything to format?
     if(0 == numericIDs.count)
     {
         //bail
         goto bail;
     }
-    
+
     //format ids for SQL
     formattedIDs = [NSMutableArray array];
     for(NSNumber* numericID in numericIDs)
     {
         [formattedIDs addObject:numericID.stringValue];
     }
-    
+
     //build clause
     clause = [NSString stringWithFormat:@"(%@)", [formattedIDs componentsJoinedByString:@", "]];
-    
+
 bail:
-    
+
     return clause;
 }
 
@@ -274,16 +274,16 @@ bail:
 {
     //msg
     NSMutableArray* messages = nil;
-    
+
     //sql statement
     sqlite3_stmt* statement = NULL;
-    
+
     //plist
     NSMutableDictionary* plist = nil;
-    
+
     //record data
     NSData* recordData = nil;
-    
+
     //prep statement
     if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT data FROM record", -1, &statement, nil))
     {
@@ -293,14 +293,14 @@ bail:
 
     //alloc messages
     messages = [NSMutableArray array];
-    
+
     //iterate over all
     // just grab/covert binary data
     while(SQLITE_ROW == sqlite3_step(statement))
     {
         //grab
         recordData = [NSData dataWithBytes:sqlite3_column_blob(statement, 0) length:sqlite3_column_bytes(statement, 0)];
-        
+
         //all notifications?
         if(YES == all)
         {
@@ -316,7 +316,7 @@ bail:
                 //skip
                 continue;
             }
-            
+
             //skip error
             if(nil == plist)
             {
@@ -331,30 +331,30 @@ bail:
             {
                 continue;
             }
-            
+
             //if plist failed to parse, we still cannot display it
             if(nil == plist)
             {
                 continue;
             }
         }
-        
+
         //save
         [messages addObject:plist];
     }
-    
+
 bail:
-    
+
     //finalize statement
     if(NULL != statement)
     {
         //finalize
         sqlite3_finalize(statement);
-        
+
         //unset
         statement = NULL;
     }
-    
+
     return messages;
 }
 
@@ -363,31 +363,31 @@ bail:
 {
     //rows removed
     NSUInteger removedMessages = 0;
-    
+
     //record id clause
     NSString* recordIDClause = nil;
-    
+
     //app id clause
     NSString* appIDClause = nil;
-    
+
     //statement
     sqlite3_stmt* statement = NULL;
-    
+
     //record ids
     NSMutableArray<NSNumber*>* recordIDs = nil;
-    
+
     //app ids
     NSMutableSet<NSNumber*>* appIDs = nil;
-    
+
     //blob
     NSData* recordData = nil;
-    
+
     //remove all notifications?
     if(YES == all)
     {
         //dbg msg
         NSLog(@"removing all notifications");
-        
+
         //delete for each table
         for(NSUInteger i=0; i < sizeof(TABLES)/sizeof(TABLES[0]); i++)
         {
@@ -396,18 +396,18 @@ bail:
             {
                 //err msg
                 NSLog(@"ERROR: failed to remove rows from %@", TABLES[i]);
-                
+
                 //skip
                 continue;
             }
-            
+
             //save for 'record'
             if(YES == [TABLES[i] isEqualToString:@"record"])
             {
                 //get results
                 removedMessages = sqlite3_changes(database);
             }
-            
+
             //dbg msg
             NSLog(@"removed all rows table '%@'", TABLES[i]);
         }
@@ -418,58 +418,58 @@ bail:
         //alloc
         recordIDs = [NSMutableArray array];
         appIDs = [NSMutableSet set];
-        
+
         //prep statement
         if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT rec_id, app_id, data FROM record", -1, &statement, nil))
         {
             //bail
             goto bail;
         }
-        
+
         //find matching records
         while(SQLITE_ROW == sqlite3_step(statement))
         {
             //grab
             recordData = [NSData dataWithBytes:sqlite3_column_blob(statement, 2) length:sqlite3_column_bytes(statement, 2)];
-            
+
             //match?
             if(YES != [self recordData:recordData matchesMessenger:messenger parsedMessage:nil])
             {
                 continue;
             }
-            
+
             //save ids
             [recordIDs addObject:@(sqlite3_column_int(statement, 0))];
             [appIDs addObject:@(sqlite3_column_int(statement, 1))];
         }
-        
+
         //done with select
         sqlite3_finalize(statement);
         statement = NULL;
-        
+
         //anything to remove?
         if(0 == recordIDs.count)
         {
             goto bail;
         }
-        
+
         //build clauses
         recordIDClause = [self clauseForNumericIDs:recordIDs];
         appIDClause = [self clauseForNumericIDs:appIDs.allObjects];
-        
+
         //dbg msg
         NSLog(@"removing %lu %@ notifications", (unsigned long)recordIDs.count, [Database displayNameForMessenger:messenger]);
-        
+
         //remove matching records
         if(SQLITE_OK != sqlite3_exec(database, [[NSString stringWithFormat:@"DELETE FROM record WHERE rec_id IN %@", recordIDClause] UTF8String], NULL, NULL, NULL))
         {
             NSLog(@"ERROR: failed to remove rows from record");
             goto bail;
         }
-        
+
         //save removed count
         removedMessages = sqlite3_changes(database);
-        
+
         //remove matching app lists when app ids are known
         if(nil != appIDClause)
         {
@@ -480,35 +480,35 @@ bail:
                 {
                     continue;
                 }
-                
+
                 //delete
                 if(SQLITE_OK != sqlite3_exec(database, [[NSString stringWithFormat:@"DELETE FROM %@ WHERE app_id IN %@", TABLES[i], appIDClause] UTF8String], NULL, NULL, NULL))
                 {
                     //err msg
                     NSLog(@"ERROR: failed to remove rows from %@", TABLES[i]);
-                    
+
                     //skip
                     continue;
                 }
-                
+
                 //dbg msg
                 NSLog(@"removed matching rows table '%@'", TABLES[i]);
             }
         }
     }
-    
+
 bail:
-    
+
     //finalize statement
     if(NULL != statement)
     {
         //finalize
         sqlite3_finalize(statement);
-        
+
         //unset
         statement = NULL;
     }
-    
+
     return removedMessages;
 }
 
@@ -517,51 +517,51 @@ bail:
 {
     //records
     NSMutableArray* records = nil;
-    
+
     //plist
     NSDictionary* plist = nil;
-    
+
     //alloc
     records = [NSMutableArray array];
-    
+
     //sql statement
     sqlite3_stmt * statement = NULL;
-    
+
     //prep statment
     if(SQLITE_OK != sqlite3_prepare_v2(database, "SELECT data FROM record", -1, &statement, nil))
     {
         //bail
         goto bail;
     }
-    
+
     //execute/step
     while(sqlite3_step(statement) == SQLITE_ROW)
     {
         //convert
         plist =  [NSPropertyListSerialization propertyListWithData:[NSData dataWithBytes:sqlite3_column_blob(statement, 0) length:sqlite3_column_bytes(statement, 0)] options:NSPropertyListMutableContainers format:nil error:nil];
-        
+
         //skip errors
         if(nil == plist)
         {
             continue;
         }
-        
+
         //save
         [records addObject:plist];
     }
-    
+
 bail:
-    
+
     //finalize statement
     if(NULL != statement)
     {
         //finalize
         sqlite3_finalize(statement);
-        
+
         //unset
         statement = NULL;
     }
-    
+
     return records;
 }
 
