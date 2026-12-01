@@ -194,10 +194,28 @@ bail:
             //format/replace
             message[@"date"] = [[NSDate alloc] initWithTimeIntervalSinceReferenceDate:[message[@"date"] floatValue]];
         }
-        
-        //add msg
-        [formattedMessages appendString:message.description];
-        
+
+        //Print notification text directly: dictionary descriptions escape Unicode.
+        NSMutableDictionary* metadata = [message mutableCopy];
+        NSMutableDictionary* request = [metadata[@"req"] isKindOfClass:[NSDictionary class]] ? [metadata[@"req"] mutableCopy] : nil;
+        for(NSMutableDictionary* container in (nil != request ? @[metadata, request] : @[metadata]))
+        {
+            for(NSString* field in @[@"titl", @"body"])
+            {
+                id text = container[field];
+                if(YES == [text isKindOfClass:[NSString class]])
+                {
+                    [formattedMessages appendFormat:@"%@: %@\n", field, text];
+                    [container removeObjectForKey:field];
+                }
+            }
+        }
+        if(nil != request)
+        {
+            metadata[@"req"] = request;
+        }
+        [formattedMessages appendString:metadata.description];
+
         //add extra space
         [formattedMessages appendString:@"\n\n"];
     }
