@@ -40,7 +40,7 @@ NSString * const TABLES[] = {@"delivered", @"displayed", @"record", @"requests",
     switch(messenger)
     {
         case MessengerTargetTelegram:
-            identifiers = @[@"ru.keepcoder.Telegram"];
+            identifiers = @[@"ru.keepcoder.Telegram", @"org.telegram.desktop"];
             break;
             
         case MessengerTargetSignal:
