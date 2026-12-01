@@ -9,10 +9,16 @@ Background:
 <br>
 `AuRevoir` (French for 'goodbye') is a simple utility to view and remove notifications from Apple's `Notification Database`
 <br>
-The application targets Signal or Telegram notifications -but, click 'all apps' to either view or remove all notifications:
+This fork of AuRevoir can view or remove notifications for Signal (the default) or Telegram. Use the **from all apps** checkbox next to **View Msgs** or **Remove Msgs** to bypass the messenger filter for that action.
 
-![](https://objective-see.com/images/blog/blog_0x2E/auRevoir.png)
+## Telegram notification extraction
 
-Download: "[AuRevoir.app](https://github.com/objective-see/AuRevoir/releases/download/1.0.0/AuRevoir_1.0.0.zip)"
+Select **Telegram** in the messenger dropdown, leave **from all apps** unchecked next to **View Msgs**, and click **View Msgs**. AuRevoir recognizes both Telegram for macOS (`ru.keepcoder.Telegram`) and Telegram Desktop (`org.telegram.desktop`). It displays any title and body text stored in matching notification records, including Unicode text and emoji.
 
-Note: the 'Remove' functionality will modify the system `Notification Database` (`$TMPDIR/../0/com.apple.notificationcenter/db2/db*`)
+Extraction is limited to what macOS still has in its notification database. It does not read Telegram's own data or recover chat history. If a notification was stored without a message preview, AuRevoir cannot show the missing text.
+
+On macOS 26 and later, grant AuRevoir **Full Disk Access** to read the notification database at `~/Library/Group Containers/group.com.apple.usernoted/db2/db`. AuRevoir falls back to the legacy path (`$TMPDIR/../0/com.apple.notificationcenter/db2/db`) if the group container database isn't found.
+
+![Original AuRevoir interface](https://objective-see.com/images/blog/blog_0x2E/auRevoir.png)
+
+**Note:** **Remove Msgs** modifies the macOS notification database, not your Telegram or Signal chat history.
